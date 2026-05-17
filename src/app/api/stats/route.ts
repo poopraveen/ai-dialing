@@ -4,6 +4,8 @@ import { Tenant } from '@/lib/models/Tenant'
 import { Call } from '@/lib/models/Call'
 import { Contact } from '@/lib/models/Contact'
 
+export const dynamic = 'force-dynamic'
+
 export async function GET() {
   try {
     await connectDB()

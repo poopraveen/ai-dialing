@@ -4,6 +4,8 @@ import { Tenant } from '@/lib/models/Tenant'
 import { Call } from '@/lib/models/Call'
 import OpenAI from 'openai'
 
+export const dynamic = 'force-dynamic'
+
 export async function POST(req: NextRequest) {
   try {
     await connectDB()

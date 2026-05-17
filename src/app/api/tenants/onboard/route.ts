@@ -5,6 +5,8 @@ import { Tenant } from '@/lib/models/Tenant'
 import { User } from '@/lib/models/User'
 import type { OnboardingData } from '@/types'
 
+export const dynamic = 'force-dynamic'
+
 export async function POST(req: NextRequest) {
   try {
     await connectDB()

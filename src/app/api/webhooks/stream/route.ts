@@ -8,6 +8,8 @@ import {
   generateVoiceStartTwiML,
 } from '@/lib/twilio'
 
+export const dynamic = 'force-dynamic'
+
 function buildMediaStreamUrl(
   tenantId: string,
   contactId: string,

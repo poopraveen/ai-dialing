@@ -9,6 +9,8 @@ import {
   generateSayTwiML,
 } from '@/lib/twilio'
 
+export const dynamic = 'force-dynamic'
+
 function gatherActionUrl(
   tenantId: string,
   callSid: string,

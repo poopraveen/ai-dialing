@@ -2,10 +2,8 @@
 import dns from 'dns'
 import mongoose from 'mongoose'
 
-const MONGODB_URI = process.env.MONGODB_URI!
-
-if (!MONGODB_URI) {
-  throw new Error('Please define MONGODB_URI in .env.local')
+function getMongoUriEnv(): string {
+  return (process.env.MONGODB_URI_DIRECT || process.env.MONGODB_URI || '').trim()
 }
 
 function applyMongoDnsFix() {
@@ -19,13 +17,19 @@ function applyMongoDnsFix() {
 
 let resolvedUri: string | null = null
 
-/** Resolve mongodb+srv to a standard URI so Mongoose skips broken router SRV lookups. */
 async function getMongoUri(): Promise<string> {
+  const MONGODB_URI = getMongoUriEnv()
+  if (!MONGODB_URI) {
+    throw new Error('Please define MONGODB_URI or MONGODB_URI_DIRECT in environment variables')
+  }
+
   if (resolvedUri) return resolvedUri
-  if (process.env.MONGODB_URI_DIRECT) {
-    resolvedUri = process.env.MONGODB_URI_DIRECT
+
+  if (MONGODB_URI.startsWith('mongodb://') && !MONGODB_URI.startsWith('mongodb+srv://')) {
+    resolvedUri = MONGODB_URI
     return resolvedUri
   }
+
   if (!MONGODB_URI.startsWith('mongodb+srv://')) {
     resolvedUri = MONGODB_URI
     return resolvedUri
@@ -51,15 +55,16 @@ async function getMongoUri(): Promise<string> {
       const txtRecords = await dns.promises.resolveTxt(clusterHost)
       const txt = txtRecords.map((part) => part.join('')).join('&')
       if (txt) txtParams = txt.includes('ssl=') ? txt : `${txt}&ssl=true`
-    } catch { /* use defaults */ }
+    } catch {
+      /* use defaults */
+    }
   } catch {
-    // Next.js/webpack on Windows: bundled dns may fail SRV; use direct URI env or Atlas host list.
     if (process.env.MONGODB_URI_DIRECT) {
       resolvedUri = process.env.MONGODB_URI_DIRECT
       return resolvedUri
     }
     throw new Error(
-      'MongoDB SRV DNS lookup failed. Set MONGODB_URI_DIRECT in .env.local (standard mongodb:// URI from Atlas Connect).'
+      'MongoDB SRV DNS lookup failed. Set MONGODB_URI_DIRECT (standard mongodb:// URI from Atlas).'
     )
   }
 
@@ -97,7 +102,6 @@ export async function connectDB() {
 
   try {
     cached!.conn = await cached!.promise
-    console.log('✅ MongoDB connected')
     return cached!.conn
   } catch (err) {
     cached!.promise = null

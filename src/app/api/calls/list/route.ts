@@ -3,6 +3,8 @@ import { connectDB } from '@/lib/mongoose'
 import { Tenant } from '@/lib/models/Tenant'
 import { Call } from '@/lib/models/Call'
 
+export const dynamic = 'force-dynamic'
+
 export async function GET() {
   try {
     await connectDB()

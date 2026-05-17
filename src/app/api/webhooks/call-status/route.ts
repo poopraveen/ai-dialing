@@ -3,6 +3,8 @@ import { connectDB } from '@/lib/mongoose'
 import { Call } from '@/lib/models/Call'
 import { Tenant } from '@/lib/models/Tenant'
 
+export const dynamic = 'force-dynamic'
+
 const STATUS_MAP: Record<string, string> = {
   queued: 'QUEUED', ringing: 'RINGING', 'in-progress': 'IN_PROGRESS',
   completed: 'COMPLETED', failed: 'FAILED', busy: 'BUSY', 'no-answer': 'NO_ANSWER',
