@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { connectDB } from '@/lib/mongoose'
 import { Tenant } from '@/lib/models/Tenant'
 import { Call } from '@/lib/models/Call'
+import { Campaign } from '@/lib/models/Campaign'
+import { buildCallSystemPrompt } from '@/lib/call-ai-prompt'
 import OpenAI from 'openai'
 
 export const dynamic = 'force-dynamic'
@@ -27,6 +29,14 @@ export async function POST(req: NextRequest) {
     const twilioPhone =
       tenant.twilioPhone || process.env.TWILIO_PHONE_NUMBER
 
+    let aiContext = typeof note === 'string' ? note.trim() : ''
+    if (campaignId) {
+      const campaign = await Campaign.findById(campaignId)
+      if (campaign?.script?.trim()) {
+        aiContext = [campaign.script.trim(), aiContext].filter(Boolean).join('\n\n')
+      }
+    }
+
     // Create call record in MongoDB
     const call = await Call.create({
       direction: 'OUTBOUND',
@@ -34,6 +44,7 @@ export async function POST(req: NextRequest) {
       fromNumber: twilioPhone || '+6563001234',
       toNumber: phone,
       contactName: name || undefined,
+      aiContext: aiContext || undefined,
       tenantId: tenant._id,
       contactId: contactId || undefined,
       campaignId: campaignId || undefined,
@@ -64,7 +75,8 @@ export async function POST(req: NextRequest) {
     // ── Simulated AI call (no Twilio needed for demo) ───────────
     const callId = call._id.toString()
     const openaiKey = tenant.openaiKey || process.env.OPENAI_API_KEY
-    const systemPrompt = tenant.systemPrompt || 'You are a helpful customer service AI.'
+    const callDoc = await Call.findById(callId)
+    const systemPrompt = buildCallSystemPrompt(tenant, callDoc)
 
     // Simulate async call lifecycle
     ;(async () => {
@@ -79,12 +91,17 @@ export async function POST(req: NextRequest) {
       if (openaiKey) {
         try {
           const openai = new OpenAI({ apiKey: openaiKey })
-          const context = note ? `Context: ${note}` : ''
           const res = await openai.chat.completions.create({
             model: 'gpt-4o-mini',
             messages: [
-              { role: 'system', content: `${systemPrompt}\n\nSimulate a brief customer call transcript in this format:\nAI: [greeting]\nCustomer: [query]\nAI: [response]\nCustomer: [follow-up or thanks]\nAI: [closing]\n\n${context}` },
-              { role: 'user', content: `Simulate a 2-minute support call with ${name || 'a customer'} at ${phone}.` }
+              {
+                role: 'system',
+                content: `${systemPrompt}\n\nSimulate a brief customer call transcript in this format:\nAI: [greeting]\nCustomer: [query]\nAI: [response]\nCustomer: [follow-up or thanks]\nAI: [closing]\n\nThe conversation MUST follow the call script/context above.`,
+              },
+              {
+                role: 'user',
+                content: `Simulate a 2-minute support call with ${name || 'a customer'} at ${phone}.`,
+              },
             ],
             max_tokens: 300,
           })

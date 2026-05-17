@@ -29,6 +29,8 @@ export default function DialModal({ onClose, contactId, campaignId }: Props) {
   const [isSimulated, setIsSimulated] = useState(false)
   const [error, setError] = useState('')
   const [transcriptLines, setTranscriptLines] = useState<TranscriptLine[]>([])
+  const [summary, setSummary] = useState('')
+  const [activeScript, setActiveScript] = useState('')
   const [activeLineIndex, setActiveLineIndex] = useState(-1)
   const [voiceStatus, setVoiceStatus] = useState<'waiting' | 'speaking' | 'done' | 'unsupported'>('waiting')
 
@@ -39,6 +41,8 @@ export default function DialModal({ onClose, contactId, campaignId }: Props) {
     stopSimulatedVoice()
     setStatus('idle')
     setTranscriptLines([])
+    setSummary('')
+    setActiveScript('')
     setActiveLineIndex(-1)
     setVoiceStatus('waiting')
     onClose()
@@ -120,11 +124,51 @@ export default function DialModal({ onClose, contactId, campaignId }: Props) {
     }
   }, [status, isSimulated, callId, name])
 
+  // Poll MongoDB transcript for real Twilio calls (updates after each speech turn)
+  useEffect(() => {
+    if (status !== 'connected' || isSimulated || !callId) return
+
+    const ac = new AbortController()
+    abortRef.current = ac
+    setVoiceStatus('waiting')
+
+    const poll = async () => {
+      for (let i = 0; i < 120 && !ac.signal.aborted; i++) {
+        try {
+          const res = await fetch(`/api/calls/${callId}`, { signal: ac.signal })
+          if (!res.ok) break
+          const data = await res.json()
+
+          if (data.transcript?.trim()) {
+            setTranscriptLines(parseTranscript(data.transcript))
+            setVoiceStatus('done')
+          }
+          if (data.summary?.trim()) setSummary(data.summary)
+          if (data.aiContext?.trim()) setActiveScript(data.aiContext)
+
+          if (data.status === 'COMPLETED' || data.status === 'FAILED') {
+            if (data.transcript?.trim()) setTranscriptLines(parseTranscript(data.transcript))
+            if (data.summary?.trim()) setSummary(data.summary)
+            break
+          }
+        } catch {
+          if (ac.signal.aborted) break
+        }
+        await new Promise((r) => setTimeout(r, 2000))
+      }
+    }
+
+    poll()
+    return () => ac.abort()
+  }, [status, isSimulated, callId])
+
   const dial = async () => {
     if (!phone.trim()) return
     setStatus('dialing')
     setError('')
     setTranscriptLines([])
+    setSummary('')
+    setActiveScript('')
     setActiveLineIndex(-1)
     setVoiceStatus('waiting')
 
@@ -149,6 +193,7 @@ export default function DialModal({ onClose, contactId, campaignId }: Props) {
       setCallSid(sid)
       setCallId(data.callId || '')
       setIsSimulated(simulated)
+      if (note.trim()) setActiveScript(note.trim())
 
       // Unlock browser TTS during the click gesture (Chrome blocks delayed speech otherwise)
       if (simulated && typeof window !== 'undefined' && window.speechSynthesis) {
@@ -243,12 +288,12 @@ export default function DialModal({ onClose, contactId, campaignId }: Props) {
 
               <div>
                 <label className="block text-xs text-muted uppercase tracking-wider mb-1.5">
-                  Context for AI
+                  Call script (custom AI instructions)
                 </label>
                 <textarea
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="e.g. Follow up on order #8821..."
+                  placeholder="e.g. You are calling about order #8821. Ask if delivery arrived. Offer 10% discount if unhappy."
                   rows={2}
                   className="w-full bg-surface-2 border border-subtle rounded-xl px-4 py-2 text-white placeholder-muted focus:outline-none focus:border-brand-500 transition-colors text-sm resize-none"
                 />
@@ -288,19 +333,37 @@ export default function DialModal({ onClose, contactId, campaignId }: Props) {
                 </div>
               )}
 
+              {!isSimulated && status === 'connected' && (
+                <div className="text-xs text-brand-400/90 bg-brand-500/10 border border-brand-500/20 rounded-lg px-3 py-2 mb-3 mx-auto max-w-xs">
+                  Live call on your phone — transcript updates here as you speak.
+                </div>
+              )}
+
               <div className="text-sm text-muted mb-3">
                 {status === 'dialing' && 'Initializing AI agent...'}
-                {status === 'ringing' && (isSimulated ? 'Starting demo call...' : 'Ringing customer phone...')}
-                {status === 'connected' && voiceStatus === 'speaking' && '🔊 AI speaking — listen on your speakers'}
-                {status === 'connected' && voiceStatus === 'waiting' && 'Loading conversation...'}
-                {status === 'connected' && voiceStatus === 'done' && '✓ Demo call finished'}
-                {status === 'connected' && voiceStatus === 'unsupported' &&
+                {status === 'ringing' && (isSimulated ? 'Starting demo call...' : 'Ringing your phone...')}
+                {status === 'connected' && isSimulated && voiceStatus === 'speaking' && '🔊 AI speaking — listen on your speakers'}
+                {status === 'connected' && isSimulated && voiceStatus === 'waiting' && 'Loading conversation...'}
+                {status === 'connected' && isSimulated && voiceStatus === 'done' && '✓ Demo call finished'}
+                {status === 'connected' && isSimulated && voiceStatus === 'unsupported' &&
                   'Voice not supported in this browser — read transcript below'}
+                {status === 'connected' && !isSimulated && transcriptLines.length === 0 &&
+                  'Waiting for conversation — speak after the AI greeting'}
+                {status === 'connected' && !isSimulated && transcriptLines.length > 0 && !summary &&
+                  'Transcript updating live…'}
+                {status === 'connected' && !isSimulated && summary && 'Call complete — summary ready'}
               </div>
 
               {callSid && (
                 <div className="text-xs font-mono text-muted bg-surface-2 px-3 py-1.5 rounded-lg inline-block mb-4">
                   {callSid}
+                </div>
+              )}
+
+              {status === 'connected' && activeScript && (
+                <div className="text-xs text-left text-brand-300/90 bg-brand-500/10 border border-brand-500/20 rounded-lg px-3 py-2 mb-3">
+                  <span className="text-muted uppercase tracking-wider block mb-1">Active script</span>
+                  {activeScript}
                 </div>
               )}
 
@@ -310,7 +373,9 @@ export default function DialModal({ onClose, contactId, campaignId }: Props) {
                     <div className="text-xs text-muted uppercase tracking-wider mb-2">Live Transcript</div>
                     <div className="space-y-2 text-sm">
                       {transcriptLines.length === 0 && (
-                        <div className="text-muted">Generating script...</div>
+                        <div className="text-muted">
+                          {isSimulated ? 'Generating script...' : 'Listening on phone — lines appear after each turn'}
+                        </div>
                       )}
                       {transcriptLines.map((line, i) => (
                         <div
@@ -331,6 +396,13 @@ export default function DialModal({ onClose, contactId, campaignId }: Props) {
                       )}
                     </div>
                   </div>
+
+                  {summary && (
+                    <div className="bg-surface-2 rounded-xl p-4 border border-brand-500/20">
+                      <div className="text-xs text-muted uppercase tracking-wider mb-2">AI Summary</div>
+                      <p className="text-sm text-white/80 leading-relaxed">{summary}</p>
+                    </div>
+                  )}
 
                   <button
                     type="button"

@@ -7,10 +7,39 @@ const axios = require('axios')
 const CallSchema = new mongoose.Schema({
   callSid: String, direction: String, status: String,
   fromNumber: String, toNumber: String, contactName: String,
+  aiContext: String,
   duration: Number, transcript: String, summary: String,
   tenantId: mongoose.Schema.Types.ObjectId,
   startedAt: Date, endedAt: Date,
 }, { timestamps: true })
+
+function buildSystemPrompt(tenant, call) {
+  const base =
+    tenant.systemPrompt?.trim() ||
+    'You are a helpful customer service AI on a live phone call.'
+  const parts = [
+    base,
+    'VOICE RULES: Max 2 sentences. Natural tone. Stay on topic for this call.',
+  ]
+  const ctx = call?.aiContext?.trim()
+  if (ctx) {
+    parts.push(
+      `CALL SCRIPT / CONTEXT (follow for the whole conversation):\n${ctx}`
+    )
+  }
+  if (call?.contactName?.trim()) parts.push(`Customer name: ${call.contactName.trim()}`)
+  return parts.join('\n\n')
+}
+
+function buildGreeting(tenantName, aiContext) {
+  const name = tenantName || 'Dial AI'
+  const ctx = aiContext?.trim()
+  if (!ctx) {
+    return `Hello! I'm your AI assistant from ${name}. How can I help you today?`
+  }
+  const topic = ctx.length > 140 ? `${ctx.slice(0, 137).trim()}...` : ctx
+  return `Hello! I'm calling from ${name} about ${topic}. How can I help you today?`
+}
 
 const TenantSchema = new mongoose.Schema({
   name: String, slug: String, plan: String, status: String,
@@ -40,7 +69,7 @@ async function transcribe(audioBuffer, tenant) {
   }
 }
 
-async function getAIReply(userMessage, history, tenant) {
+async function getAIReply(userMessage, history, tenant, call) {
   const apiKey = tenant.openaiKey || process.env.OPENAI_API_KEY
   if (!apiKey) return 'AI is not configured.'
   try {
@@ -48,10 +77,7 @@ async function getAIReply(userMessage, history, tenant) {
     const r = await openai.chat.completions.create({
       model: 'gpt-4o-mini',
       messages: [
-        {
-          role: 'system',
-          content: `${tenant.systemPrompt || 'You are a helpful customer service AI.'}\nVOICE RULES: Max 2 sentences. Natural tone.`,
-        },
+        { role: 'system', content: buildSystemPrompt(tenant, call) },
         ...history.slice(-10),
         { role: 'user', content: userMessage },
       ],
@@ -109,6 +135,7 @@ function attachTwilioMediaWebSocket(server) {
     let fullTranscript = ''
     let isProcessing = false
     let tenant = null
+    let callRecord = null
 
     try {
       tenant = await Tenant.findById(tenantId)
@@ -134,17 +161,14 @@ function attachTwilioMediaWebSocket(server) {
             streamSid = msg.start.streamSid
             callSid = msg.start.callSid
             if (callSid) {
+              callRecord = await Call.findOne({ callSid })
               await Call.findOneAndUpdate(
                 { callSid },
                 { status: 'IN_PROGRESS', startedAt: new Date() }
               )
             }
-            await sendAudio(
-              ws,
-              streamSid,
-              `Hello! I'm an AI assistant from ${tenant.name}. How can I help you today?`,
-              tenant
-            )
+            const greeting = buildGreeting(tenant.name, callRecord?.aiContext)
+            await sendAudio(ws, streamSid, greeting, tenant)
             break
           case 'media':
             audioBuffer = Buffer.concat([
@@ -160,7 +184,10 @@ function attachTwilioMediaWebSocket(server) {
                 if (transcript && transcript.trim().length > 2) {
                   console.log(`👤 User: ${transcript}`)
                   fullTranscript += `\nCustomer: ${transcript}`
-                  const reply = await getAIReply(transcript, history, tenant)
+                  if (!callRecord && callSid) {
+                    callRecord = await Call.findOne({ callSid })
+                  }
+                  const reply = await getAIReply(transcript, history, tenant, callRecord)
                   console.log(`🤖 AI: ${reply}`)
                   fullTranscript += `\nAI: ${reply}`
                   history.push({ role: 'user', content: transcript })

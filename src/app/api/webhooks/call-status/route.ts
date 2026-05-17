@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { connectDB } from '@/lib/mongoose'
 import { Call } from '@/lib/models/Call'
 import { Tenant } from '@/lib/models/Tenant'
+import { generateCallSummary } from '@/lib/call-summary'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,10 +27,22 @@ export async function POST(req: NextRequest) {
     if (callStatus === 'in-progress') update.startedAt = new Date()
     if (callStatus === 'completed') { update.endedAt = new Date(); update.duration = duration }
 
-    await Call.findOneAndUpdate({ callSid }, update)
+    const call = await Call.findOneAndUpdate({ callSid }, update, { new: true })
     if (callStatus === 'completed' && tenantId) {
       await Tenant.findByIdAndUpdate(tenantId, { $inc: { minutesUsed: Math.ceil(duration / 60) } })
     }
+
+    if (callStatus === 'completed' && call?.transcript?.trim() && !call.summary) {
+      const tenant = tenantId ? await Tenant.findById(tenantId) : null
+      const summary = await generateCallSummary(
+        call.transcript,
+        tenant?.openaiKey || process.env.OPENAI_API_KEY
+      )
+      if (summary) {
+        await Call.findByIdAndUpdate(call._id, { summary })
+      }
+    }
+
     return NextResponse.json({ ok: true })
   } catch (err) {
     console.error('Status webhook error:', err)

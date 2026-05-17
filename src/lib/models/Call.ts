@@ -8,6 +8,7 @@ export interface ICall extends Document {
   fromNumber: string
   toNumber: string
   contactName?: string
+  aiContext?: string       // per-call script / "Context for AI" from dial modal
   duration?: number        // seconds
   transcript?: string
   summary?: string
@@ -29,6 +30,7 @@ const CallSchema = new Schema<ICall>(
     fromNumber:  { type: String, required: true },
     toNumber:    { type: String, required: true },
     contactName: { type: String },
+    aiContext:   { type: String },
     duration:    { type: Number },
     transcript:  { type: String },
     summary:     { type: String },

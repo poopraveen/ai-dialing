@@ -52,6 +52,7 @@ export interface Call {
   duration?: number
   transcript?: string
   summary?: string
+  aiContext?: string
   recordingUrl?: string
   cost?: number
   tenantId: string

@@ -8,6 +8,8 @@ import {
   generateVoiceReplyTwiML,
   generateSayTwiML,
 } from '@/lib/twilio'
+import { generateCallSummary } from '@/lib/call-summary'
+import { buildCallSystemPrompt } from '@/lib/call-ai-prompt'
 
 export const dynamic = 'force-dynamic'
 
@@ -100,13 +102,12 @@ export async function POST(req: NextRequest) {
       const call = twilioCallSid ? await Call.findOne({ callSid: twilioCallSid }) : null
       const prior = call?.transcript || ''
 
+      const systemPrompt = buildCallSystemPrompt(tenant, call)
+
       const res = await openai.chat.completions.create({
         model: 'gpt-4o-mini',
         messages: [
-          {
-            role: 'system',
-            content: `${tenant.systemPrompt || 'You are a helpful customer service AI.'}\nPHONE RULES: Max 2 short sentences. Speak naturally. No bullet points or symbols.`,
-          },
+          { role: 'system', content: systemPrompt },
           {
             role: 'user',
             content: prior
@@ -128,11 +129,21 @@ export async function POST(req: NextRequest) {
       const transcript = existing?.transcript
         ? `${existing.transcript}\n${transcriptChunk}`
         : transcriptChunk
+
+      let summary = existing?.summary
+      if (endCall && transcript.trim() && !summary) {
+        summary = await generateCallSummary(
+          transcript,
+          tenant.openaiKey || process.env.OPENAI_API_KEY
+        )
+      }
+
       await Call.findOneAndUpdate(
         { callSid: twilioCallSid },
         {
           status: endCall ? 'COMPLETED' : 'IN_PROGRESS',
           transcript,
+          ...(summary ? { summary } : {}),
           ...(endCall ? { endedAt: new Date() } : {}),
         }
       )

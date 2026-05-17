@@ -2,11 +2,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { connectDB } from '@/lib/mongoose'
 import { Tenant } from '@/lib/models/Tenant'
+import { Call } from '@/lib/models/Call'
 import {
   generateStreamTwiML,
   generateSayTwiML,
   generateVoiceStartTwiML,
 } from '@/lib/twilio'
+import { buildCallGreeting } from '@/lib/call-ai-prompt'
 
 export const dynamic = 'force-dynamic'
 
@@ -73,7 +75,25 @@ export async function POST(req: NextRequest) {
     if (callSid) gatherParams.set('callSid', callSid)
     const gatherUrl = `${appBase}/api/webhooks/voice/gather?${gatherParams.toString()}`
 
-    const greeting = `Hello! I am your AI assistant from ${name}. How can I help you today?`
+    const formData = await req.formData()
+    const twilioCallSid = (formData.get('CallSid') as string) || callSid
+    const existing = twilioCallSid
+      ? await Call.findOne({ callSid: twilioCallSid })
+      : null
+    const greeting = buildCallGreeting(name, existing?.aiContext)
+    if (twilioCallSid) {
+      const line = `AI: ${greeting}`
+      await Call.findOneAndUpdate(
+        { callSid: twilioCallSid },
+        {
+          status: 'IN_PROGRESS',
+          startedAt: new Date(),
+          ...(!existing?.transcript?.trim() ? { transcript: line } : {}),
+        }
+      )
+    }
+
+
     const twiml = generateVoiceStartTwiML(gatherUrl, greeting)
     return new NextResponse(twiml, { headers: { 'Content-Type': 'text/xml' } })
   } catch (err) {

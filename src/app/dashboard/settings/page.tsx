@@ -1,19 +1,63 @@
 // src/app/dashboard/settings/page.tsx
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 export default function SettingsPage() {
   const [saved, setSaved] = useState('')
+  const [systemPrompt, setSystemPrompt] = useState('')
+  const [loadingAi, setLoadingAi] = useState(true)
+  const [aiError, setAiError] = useState('')
+
+  const loadAi = useCallback(async () => {
+    setLoadingAi(true)
+    setAiError('')
+    try {
+      const res = await fetch('/api/tenants/settings?slug=hiloo')
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to load')
+      setSystemPrompt(data.systemPrompt || '')
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : 'Failed to load settings')
+    } finally {
+      setLoadingAi(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadAi()
+  }, [loadAi])
 
   const save = (section: string) => {
     setSaved(section)
     setTimeout(() => setSaved(''), 2000)
   }
 
+  const saveAi = async () => {
+    setAiError('')
+    try {
+      const res = await fetch('/api/tenants/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug: 'hiloo', systemPrompt }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Save failed')
+      save('ai')
+    } catch (e) {
+      setAiError(e instanceof Error ? e.message : 'Save failed')
+    }
+  }
+
   const Section = ({
-    title, desc, children, id,
-  }: { title: string; desc: string; children: React.ReactNode; id: string }) => (
+    title, desc, children, id, onSave,
+  }: {
+    title: string
+    desc: string
+    children: React.ReactNode
+    id: string
+    onSave?: () => void
+  }) => (
     <div className="glass rounded-2xl p-6">
       <div className="flex items-start justify-between mb-6">
         <div>
@@ -21,7 +65,8 @@ export default function SettingsPage() {
           <p className="text-muted text-sm mt-0.5">{desc}</p>
         </div>
         <button
-          onClick={() => save(id)}
+          type="button"
+          onClick={() => (onSave ? onSave() : save(id))}
           className={`px-5 py-2 rounded-xl text-sm font-medium transition-all ${
             saved === id
               ? 'bg-green-500/20 text-green-400 border border-green-500/30'
@@ -57,21 +102,19 @@ export default function SettingsPage() {
       </div>
 
       <div className="space-y-6">
-        {/* Workspace */}
         <Section id="workspace" title="Workspace" desc="Your company identity and workspace URL">
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Company Name" defaultValue="Acme Corp" />
+            <Field label="Company Name" defaultValue="Hiloo" />
             <div>
               <label className="block text-xs text-muted uppercase tracking-wider mb-2">Workspace URL</label>
               <div className="flex">
                 <div className="bg-surface-3 border border-subtle rounded-l-xl px-3 py-3 text-muted text-sm">dialai.app/</div>
-                <input defaultValue="acme" className="flex-1 bg-surface-2 border border-l-0 border-subtle rounded-r-xl px-3 py-3 text-white font-mono text-sm focus:outline-none focus:border-brand-500 transition-colors" />
+                <input defaultValue="hiloo" className="flex-1 bg-surface-2 border border-l-0 border-subtle rounded-r-xl px-3 py-3 text-white font-mono text-sm focus:outline-none focus:border-brand-500 transition-colors" />
               </div>
             </div>
           </div>
         </Section>
 
-        {/* Twilio */}
         <Section id="twilio" title="Twilio" desc="Phone number and call routing credentials">
           <div className="space-y-4">
             <Field label="Account SID" placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" mono />
@@ -84,34 +127,36 @@ export default function SettingsPage() {
           </a>
         </Section>
 
-        {/* AI Config */}
-        <Section id="ai" title="AI Configuration" desc="LLM, voice, and prompt settings">
+        <Section
+          id="ai"
+          title="AI Configuration"
+          desc="Default AI personality for all calls (per-call script is set when dialing)"
+          onSave={saveAi}
+        >
           <div className="space-y-4">
-            <Field label="OpenAI API Key" type="password" placeholder="sk-..." mono />
-            <div>
-              <label className="block text-xs text-muted uppercase tracking-wider mb-2">AI Voice</label>
-              <select className="w-full bg-surface-2 border border-subtle rounded-xl px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors">
-                {['alloy', 'echo', 'fable', 'onyx', 'nova', 'shimmer'].map((v) => (
-                  <option key={v} value={v}>{v.charAt(0).toUpperCase() + v.slice(1)}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-muted uppercase tracking-wider mb-2">System Prompt</label>
-              <textarea
-                rows={8}
-                defaultValue={`You are a professional customer service AI agent for Acme Corp.
-- Be friendly, concise, and helpful
-- Keep responses under 2 sentences for phone calls
-- Handle: order status, refunds, account issues, general queries
-- If you cannot resolve, say: "Let me connect you to a human agent"`}
-                className="w-full bg-surface-2 border border-subtle rounded-xl px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors font-mono text-sm resize-none leading-relaxed"
-              />
-            </div>
+            {loadingAi ? (
+              <p className="text-sm text-muted">Loading from MongoDB…</p>
+            ) : (
+              <div>
+                <label className="block text-xs text-muted uppercase tracking-wider mb-2">
+                  System Prompt (workspace default)
+                </label>
+                <textarea
+                  rows={8}
+                  value={systemPrompt}
+                  onChange={(e) => setSystemPrompt(e.target.value)}
+                  placeholder="You are a professional customer service AI for Hiloo..."
+                  className="w-full bg-surface-2 border border-subtle rounded-xl px-4 py-3 text-white focus:outline-none focus:border-brand-500 transition-colors font-mono text-sm resize-none leading-relaxed"
+                />
+                <p className="text-xs text-muted mt-2">
+                  Saved to your Hiloo tenant in MongoDB. Use the dial modal Call script field for one-off instructions per call.
+                </p>
+              </div>
+            )}
+            {aiError && <p className="text-sm text-red-400">{aiError}</p>}
           </div>
         </Section>
 
-        {/* ElevenLabs */}
         <Section id="elevenlabs" title="ElevenLabs (Optional)" desc="High-quality voice synthesis">
           <div className="space-y-4">
             <Field label="API Key" type="password" placeholder="••••••••••••••••" mono />
@@ -122,22 +167,10 @@ export default function SettingsPage() {
           </p>
         </Section>
 
-        {/* API Keys */}
-        <Section id="apikeys" title="API Keys" desc="For webhook and external integrations">
-          <div className="bg-surface-2 rounded-xl p-4 font-mono text-sm text-white/80 flex items-center justify-between">
-            <span>dialai_••••••••••••••••••••••••••••••••</span>
-            <button className="text-xs text-brand-400 hover:text-brand-300 transition-colors">Reveal</button>
-          </div>
-          <button className="mt-3 text-xs text-brand-400 hover:text-brand-300 transition-colors">
-            + Generate new key
-          </button>
-        </Section>
-
-        {/* Danger zone */}
         <div className="glass rounded-2xl p-6 border-red-500/20">
           <h2 className="font-display font-semibold text-white text-lg mb-1">Danger Zone</h2>
           <p className="text-muted text-sm mb-4">These actions are permanent and cannot be undone.</p>
-          <button className="text-sm text-red-400 border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-5 py-2.5 rounded-xl transition-all">
+          <button type="button" className="text-sm text-red-400 border border-red-500/30 bg-red-500/10 hover:bg-red-500/20 px-5 py-2.5 rounded-xl transition-all">
             Delete Workspace
           </button>
         </div>
