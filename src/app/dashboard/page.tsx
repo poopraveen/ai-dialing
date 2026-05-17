@@ -175,6 +175,11 @@ export default function DashboardPage() {
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-white text-sm">{(call.contactName as string) || (call.toNumber as string)}</div>
                   <div className="text-xs text-muted font-mono">{call.toNumber as string}</div>
+                  {call.summary ? (
+                    <p className="text-xs text-white/60 mt-1 line-clamp-2">{String(call.summary)}</p>
+                  ) : (
+                    <p className="text-xs text-muted/70 mt-1 italic">No summary yet</p>
+                  )}
                 </div>
                 <div className="text-xs text-muted">{timeAgo(call.createdAt as string)}</div>
                 <div className="text-xs font-mono text-muted">{formatDuration(call.duration as number)}</div>
@@ -182,9 +187,6 @@ export default function DashboardPage() {
                   {call.status === 'IN_PROGRESS' && <span className="inline-block w-1.5 h-1.5 bg-brand-400 rounded-full mr-1 animate-pulse"/>}
                   {String(call.status).replace("_"," ")}
                 </span>
-                {call.summary ? (
-                  <div className="hidden xl:block max-w-xs text-xs text-muted truncate">{String(call.summary)}</div>
-                ) : null}
               </div>
             ))}
           </div>

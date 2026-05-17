@@ -49,6 +49,7 @@ export interface Call {
   status: CallStatus
   fromNumber: string
   toNumber: string
+  contactName?: string
   duration?: number
   transcript?: string
   summary?: string

@@ -33,8 +33,7 @@ async function main() {
   await mongoose.connect(MONGODB_URI)
   const Call = mongoose.connection.collection('calls')
   const cursor = Call.find({
-    status: 'COMPLETED',
-    transcript: { $exists: true, $ne: '' },
+    transcript: { $exists: true, $nin: ['', null] },
     $or: [{ summary: { $exists: false } }, { summary: '' }, { summary: null }],
   })
 

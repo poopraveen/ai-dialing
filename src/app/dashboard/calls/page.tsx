@@ -1,42 +1,9 @@
 // src/app/dashboard/calls/page.tsx
 'use client'
 
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import DialModal from '@/components/calls/DialModal'
 import type { Call } from '@/types'
-
-const MOCK_CALLS: Call[] = [
-  {
-    id: '1', callSid: 'CA001', direction: 'OUTBOUND', status: 'COMPLETED',
-    fromNumber: '+6563001234', toNumber: '+6591234567', duration: 183,
-    summary: 'Customer asked about order status. Resolved successfully.',
-    tenantId: 't1', createdAt: new Date(Date.now() - 300000).toISOString(),
-    startedAt: new Date(Date.now() - 300000).toISOString(),
-    endedAt: new Date(Date.now() - 117000).toISOString(),
-  },
-  {
-    id: '2', callSid: 'CA002', direction: 'OUTBOUND', status: 'IN_PROGRESS',
-    fromNumber: '+6563001234', toNumber: '+6598765432', duration: undefined,
-    tenantId: 't1', createdAt: new Date(Date.now() - 60000).toISOString(),
-    startedAt: new Date(Date.now() - 60000).toISOString(),
-  },
-  {
-    id: '3', callSid: 'CA003', direction: 'OUTBOUND', status: 'NO_ANSWER',
-    fromNumber: '+6563001234', toNumber: '+6587654321', duration: 0,
-    tenantId: 't1', createdAt: new Date(Date.now() - 600000).toISOString(),
-  },
-  {
-    id: '4', callSid: 'CA004', direction: 'INBOUND', status: 'COMPLETED',
-    fromNumber: '+6576543210', toNumber: '+6563001234', duration: 267,
-    summary: 'Customer requested refund for order #8821. Initiated refund process.',
-    tenantId: 't1', createdAt: new Date(Date.now() - 900000).toISOString(),
-  },
-  {
-    id: '5', callSid: 'CA005', direction: 'OUTBOUND', status: 'FAILED',
-    fromNumber: '+6563001234', toNumber: '+6565432109', duration: 0,
-    tenantId: 't1', createdAt: new Date(Date.now() - 1200000).toISOString(),
-  },
-]
 
 const STATUS_STYLE: Record<string, string> = {
   COMPLETED: 'text-green-400 bg-green-400/10 border-green-400/20',
@@ -59,20 +26,60 @@ function timeAgo(iso: string) {
   return `${Math.round(d / 3600)}h ago`
 }
 
+function mapCall(raw: Record<string, unknown>): Call {
+  return {
+    id: String(raw._id),
+    callSid: raw.callSid as string | undefined,
+    direction: (raw.direction as Call['direction']) || 'OUTBOUND',
+    status: (raw.status as Call['status']) || 'QUEUED',
+    fromNumber: String(raw.fromNumber || ''),
+    toNumber: String(raw.toNumber || ''),
+    duration: raw.duration as number | undefined,
+    transcript: raw.transcript as string | undefined,
+    summary: raw.summary as string | undefined,
+    tenantId: String(raw.tenantId || ''),
+    contactName: raw.contactName as string | undefined,
+    startedAt: raw.startedAt ? new Date(raw.startedAt as string).toISOString() : undefined,
+    endedAt: raw.endedAt ? new Date(raw.endedAt as string).toISOString() : undefined,
+    createdAt: new Date((raw.createdAt as string) || Date.now()).toISOString(),
+  }
+}
+
 export default function CallsPage() {
   const [showDial, setShowDial] = useState(false)
   const [selected, setSelected] = useState<Call | null>(null)
   const [filter, setFilter] = useState('ALL')
+  const [calls, setCalls] = useState<Call[]>([])
+  const [loading, setLoading] = useState(true)
 
-  const filtered = filter === 'ALL' ? MOCK_CALLS : MOCK_CALLS.filter((c) => c.status === filter)
+  const loadCalls = useCallback(async () => {
+    try {
+      const res = await fetch('/api/calls/list')
+      if (res.ok) {
+        const data = await res.json()
+        setCalls((data.calls || []).map(mapCall))
+      }
+    } catch (e) {
+      console.error(e)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadCalls()
+    const t = setInterval(loadCalls, 5000)
+    return () => clearInterval(t)
+  }, [loadCalls])
+
+  const filtered = filter === 'ALL' ? calls : calls.filter((c) => c.status === filter)
 
   return (
     <div className="p-8 max-w-7xl">
-      {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="font-display font-bold text-3xl text-white mb-1">Calls</h1>
-          <p className="text-muted text-sm">Manage and monitor all AI voice calls</p>
+          <p className="text-muted text-sm">Live from MongoDB · refreshes every 5s</p>
         </div>
         <button
           onClick={() => setShowDial(true)}
@@ -82,7 +89,6 @@ export default function CallsPage() {
         </button>
       </div>
 
-      {/* Filters */}
       <div className="flex gap-2 mb-6">
         {['ALL', 'IN_PROGRESS', 'COMPLETED', 'NO_ANSWER', 'FAILED'].map((f) => (
           <button
@@ -99,68 +105,74 @@ export default function CallsPage() {
         ))}
       </div>
 
-      {/* Calls Table */}
       <div className="glass rounded-2xl overflow-hidden">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-subtle">
-              <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Direction</th>
-              <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Number</th>
-              <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Status</th>
-              <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Duration</th>
-              <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Time</th>
-              <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Summary</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-subtle">
-            {filtered.map((call) => (
-              <tr key={call.id} className="hover:bg-surface-2/40 transition-colors">
-                <td className="px-6 py-4">
-                  <span className={`text-xs px-2 py-1 rounded font-mono ${
-                    call.direction === 'OUTBOUND'
-                      ? 'bg-brand-500/10 text-brand-400'
-                      : 'bg-green-500/10 text-green-400'
-                  }`}>
-                    {call.direction === 'OUTBOUND' ? '↗ OUT' : '↙ IN'}
-                  </span>
-                </td>
-                <td className="px-6 py-4 font-mono text-sm text-white">
-                  {call.direction === 'OUTBOUND' ? call.toNumber : call.fromNumber}
-                </td>
-                <td className="px-6 py-4">
-                  <span className={`text-xs px-2.5 py-1 rounded-full border font-medium ${STATUS_STYLE[call.status]}`}>
-                    {call.status === 'IN_PROGRESS' && <span className="inline-block w-1.5 h-1.5 bg-brand-400 rounded-full mr-1.5 call-active" />}
-                    {call.status.replace('_', ' ')}
-                  </span>
-                </td>
-                <td className="px-6 py-4 text-sm text-muted font-mono">
-                  {formatDuration(call.duration)}
-                </td>
-                <td className="px-6 py-4 text-sm text-muted">
-                  {timeAgo(call.createdAt)}
-                </td>
-                <td className="px-6 py-4 text-sm text-muted max-w-xs truncate">
-                  {call.summary || '—'}
-                </td>
-                <td className="px-6 py-4">
-                  <button
-                    onClick={() => setSelected(call)}
-                    className="text-xs text-brand-400 hover:text-brand-300 transition-colors"
-                  >
-                    Details
-                  </button>
-                </td>
+        {loading ? (
+          <div className="p-12 text-center text-muted">Loading calls…</div>
+        ) : filtered.length === 0 ? (
+          <div className="p-12 text-center text-muted">No calls yet.</div>
+        ) : (
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-subtle">
+                <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Direction</th>
+                <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Number</th>
+                <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Status</th>
+                <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Duration</th>
+                <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Time</th>
+                <th className="text-left px-6 py-4 text-xs font-medium text-muted uppercase tracking-wider">Summary</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-subtle">
+              {filtered.map((call) => (
+                <tr key={call.id} className="hover:bg-surface-2/40 transition-colors">
+                  <td className="px-6 py-4">
+                    <span className={`text-xs px-2 py-1 rounded font-mono ${
+                      call.direction === 'OUTBOUND'
+                        ? 'bg-brand-500/10 text-brand-400'
+                        : 'bg-green-500/10 text-green-400'
+                    }`}>
+                      {call.direction === 'OUTBOUND' ? '↗ OUT' : '↙ IN'}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 font-mono text-sm text-white">
+                    {call.direction === 'OUTBOUND' ? call.toNumber : call.fromNumber}
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className={`text-xs px-2.5 py-1 rounded-full border font-medium ${STATUS_STYLE[call.status]}`}>
+                      {call.status === 'IN_PROGRESS' && <span className="inline-block w-1.5 h-1.5 bg-brand-400 rounded-full mr-1.5 call-active" />}
+                      {call.status.replace('_', ' ')}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 text-sm text-muted font-mono">{formatDuration(call.duration)}</td>
+                  <td className="px-6 py-4 text-sm text-muted">{timeAgo(call.createdAt)}</td>
+                  <td className="px-6 py-4 text-sm text-muted max-w-xs">
+                    {call.summary || <span className="italic opacity-60">No summary</span>}
+                  </td>
+                  <td className="px-6 py-4">
+                    <button
+                      onClick={() => setSelected(call)}
+                      className="text-xs text-brand-400 hover:text-brand-300 transition-colors"
+                    >
+                      Details
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
-      {/* Dial Modal */}
-      {showDial && <DialModal onClose={() => setShowDial(false)} />}
+      {showDial && (
+        <DialModal
+          onClose={() => {
+            setShowDial(false)
+            loadCalls()
+          }}
+        />
+      )}
 
-      {/* Call Detail Drawer */}
       {selected && (
         <div className="fixed inset-0 z-50 flex">
           <div className="flex-1 bg-black/50 backdrop-blur-sm" onClick={() => setSelected(null)} />
@@ -186,10 +198,19 @@ export default function CallsPage() {
                 </div>
               ))}
 
-              {selected.summary && (
-                <div className="bg-surface-2 rounded-xl p-4 mt-4">
-                  <div className="text-xs text-muted uppercase tracking-wider mb-2">AI Summary</div>
-                  <p className="text-sm text-white/80 leading-relaxed">{selected.summary}</p>
+              <div className="bg-surface-2 rounded-xl p-4 mt-4">
+                <div className="text-xs text-muted uppercase tracking-wider mb-2">AI Summary</div>
+                <p className="text-sm text-white/80 leading-relaxed">
+                  {selected.summary || 'No summary yet. Run npm run backfill:summaries if the call has a transcript.'}
+                </p>
+              </div>
+
+              {selected.transcript && (
+                <div className="bg-surface-2 rounded-xl p-4">
+                  <div className="text-xs text-muted uppercase tracking-wider mb-2">Transcript</div>
+                  <pre className="text-xs text-white/70 whitespace-pre-wrap font-sans leading-relaxed max-h-64 overflow-y-auto">
+                    {selected.transcript}
+                  </pre>
                 </div>
               )}
             </div>

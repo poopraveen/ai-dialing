@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { connectDB } from '@/lib/mongoose'
 import { Call } from '@/lib/models/Call'
 import { Tenant } from '@/lib/models/Tenant'
-import { generateCallSummary } from '@/lib/call-summary'
+import { finalizeCallSummary } from '@/lib/finalize-call-summary'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,15 +32,11 @@ export async function POST(req: NextRequest) {
       await Tenant.findByIdAndUpdate(tenantId, { $inc: { minutesUsed: Math.ceil(duration / 60) } })
     }
 
-    if (callStatus === 'completed' && call?.transcript?.trim() && !call.summary) {
-      const tenant = tenantId ? await Tenant.findById(tenantId) : null
-      const summary = await generateCallSummary(
-        call.transcript,
-        tenant?.openaiKey || process.env.OPENAI_API_KEY
+    if (callStatus === 'completed') {
+      // Respond quickly; transcript may arrive after this webhook
+      void finalizeCallSummary(callSid, tenantId).catch((err) =>
+        console.error('finalizeCallSummary error:', err)
       )
-      if (summary) {
-        await Call.findByIdAndUpdate(call._id, { summary })
-      }
     }
 
     return NextResponse.json({ ok: true })
