@@ -1,0 +1,193 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// TENANT (Organisation/Company)
+// ─────────────────────────────────────────────
+model Tenant {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique   // used in subdomain: acme.yourdomain.com
+  logoUrl     String?
+  plan        Plan     @default(STARTER)
+  status      TenantStatus @default(ACTIVE)
+
+  // Twilio config (per tenant)
+  twilioSid        String?
+  twilioToken      String?
+  twilioPhone      String?
+
+  // AI config (per tenant)
+  openaiKey        String?
+  deepgramKey      String?
+  elevenlabsKey    String?
+  elevenlabsVoice  String?
+  systemPrompt     String? @db.Text
+
+  // Billing / limits
+  minutesUsed      Int     @default(0)
+  minutesLimit     Int     @default(1000)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users     User[]
+  calls     Call[]
+  contacts  Contact[]
+  campaigns Campaign[]
+  apiKeys   ApiKey[]
+}
+
+enum Plan {
+  STARTER
+  PRO
+  ENTERPRISE
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  TRIAL
+}
+
+// ─────────────────────────────────────────────
+// USER
+// ─────────────────────────────────────────────
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  password  String
+  role      UserRole @default(AGENT)
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([email, tenantId])
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  AGENT
+}
+
+// ─────────────────────────────────────────────
+// CONTACT (Customer to dial)
+// ─────────────────────────────────────────────
+model Contact {
+  id        String  @id @default(cuid())
+  name      String
+  phone     String
+  email     String?
+  company   String?
+  tags      String[]
+  notes     String? @db.Text
+  tenantId  String
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  calls Call[]
+  campaignContacts CampaignContact[]
+
+  @@unique([phone, tenantId])
+}
+
+// ─────────────────────────────────────────────
+// CAMPAIGN (Outbound dialing campaign)
+// ─────────────────────────────────────────────
+model Campaign {
+  id          String         @id @default(cuid())
+  name        String
+  description String?
+  status      CampaignStatus @default(DRAFT)
+  script      String?        @db.Text  // AI system prompt override
+  scheduledAt DateTime?
+  tenantId    String
+  tenant      Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  contacts CampaignContact[]
+  calls    Call[]
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  RUNNING
+  PAUSED
+  COMPLETED
+}
+
+model CampaignContact {
+  id         String   @id @default(cuid())
+  campaignId String
+  contactId  String
+  status     String   @default("PENDING") // PENDING | CALLED | FAILED
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contact    Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, contactId])
+}
+
+// ─────────────────────────────────────────────
+// CALL
+// ─────────────────────────────────────────────
+model Call {
+  id          String     @id @default(cuid())
+  callSid     String?    @unique  // Twilio call SID
+  direction   CallDirection @default(OUTBOUND)
+  status      CallStatus @default(QUEUED)
+  fromNumber  String
+  toNumber    String
+  duration    Int?       // seconds
+  transcript  String?    @db.Text
+  summary     String?    @db.Text
+  recordingUrl String?
+  cost        Float?     // in USD
+  tenantId    String
+  contactId   String?
+  campaignId  String?
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact     Contact?   @relation(fields: [contactId], references: [id])
+  campaign    Campaign?  @relation(fields: [campaignId], references: [id])
+  startedAt   DateTime?
+  endedAt     DateTime?
+  createdAt   DateTime   @default(now())
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallStatus {
+  QUEUED
+  RINGING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  NO_ANSWER
+  BUSY
+}
+
+// ─────────────────────────────────────────────
+// API KEY (for external integrations)
+// ─────────────────────────────────────────────
+model ApiKey {
+  id        String   @id @default(cuid())
+  name      String
+  key       String   @unique
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lastUsed  DateTime?
+  createdAt DateTime @default(now())
+}

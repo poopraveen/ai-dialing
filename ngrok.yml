@@ -1,0 +1,8 @@
+version: "3"
+tunnels:
+  web:
+    addr: 3001
+    proto: http
+  voice-ws:
+    addr: 8080
+    proto: http
