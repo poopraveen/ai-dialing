@@ -14,6 +14,7 @@
     "seed": "node scripts/seed.js",
     "sync:twilio": "node scripts/sync-twilio-to-tenant.js",
     "backfill:summaries": "node scripts/backfill-summaries.js",
+    "setup:connect": "node scripts/setup-connect-embed.js",
     "dev:ws": "node server/websocket.js"
   },
   "dependencies": {

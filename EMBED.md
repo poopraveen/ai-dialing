@@ -20,7 +20,31 @@ Use this when the **Connect** button lives on a **different website** (not the D
 3. Copy the key immediately (shown once)
 4. Store it on your website backend in production (do not commit to git)
 
-## 3. Add to your website (JavaScript embed)
+## 3. iframe embed (easiest — no API key on your site)
+
+Set on Vercel:
+
+```
+DIALAI_EMBED_ENABLED=true
+```
+
+On your website:
+
+```html
+<iframe
+  src="https://YOUR_APP.vercel.app/embed/connect"
+  width="400"
+  height="420"
+  style="border:0;border-radius:12px"
+  title="Connect with AI"
+></iframe>
+```
+
+The form runs on DialAI’s domain, so Twilio credentials stay server-side.
+
+Run locally: `npm run setup:connect` to generate keys and print this snippet.
+
+## 4. JavaScript embed (custom styling)
 
 ```html
 <label for="phone">Phone</label>
@@ -50,7 +74,7 @@ Use this when the **Connect** button lives on a **different website** (not the D
 | `data-connect-button` | No | CSS selector for button (default `#dialai-connect`) |
 | `data-note` | No | Saved as call script context in MongoDB |
 
-## 4. Server-side proxy (most secure)
+## 5. Server-side proxy (most secure)
 
 Never put the API key in public HTML. Your backend calls DialAI:
 
@@ -77,12 +101,12 @@ Response:
 }
 ```
 
-## 5. Voice selection
+## 6. Voice selection
 
 - **Gather mode (phone calls on Vercel):** Dashboard → Settings → **Phone voice (Polly)**
 - **Stream mode (local WebSocket):** Settings → **Stream voice (OpenAI TTS)**
 
-## 6. Local testing
+## 7. Local testing
 
 1. Add to `.env.local`:
    ```
@@ -99,7 +123,7 @@ Response:
      -d "{\"phone\":\"+91...\",\"tenantSlug\":\"hiloo\"}"
    ```
 
-## 7. Rate limits
+## 8. Rate limits
 
 Connect API allows **5 requests per minute per IP** to reduce abuse.
 
