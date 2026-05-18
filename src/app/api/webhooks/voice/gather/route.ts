@@ -10,6 +10,7 @@ import {
 } from '@/lib/twilio'
 import { generateCallSummary } from '@/lib/call-summary'
 import { buildCallSystemPrompt } from '@/lib/call-ai-prompt'
+import { resolvePollyVoice } from '@/lib/polly-voices'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,10 +59,13 @@ export async function POST(req: NextRequest) {
 
     const tenant = await Tenant.findById(tenantId)
     if (!tenant) {
-      return new NextResponse(generateSayTwiML('Sorry, workspace not found. Goodbye.'), {
-        headers: { 'Content-Type': 'text/xml' },
-      })
+      return new NextResponse(
+        generateSayTwiML('Sorry, workspace not found. Goodbye.', resolvePollyVoice()),
+        { headers: { 'Content-Type': 'text/xml' } }
+      )
     }
+
+    const pollyVoice = resolvePollyVoice(tenant.twilioVoice)
 
     if (twilioCallSid) {
       await Call.findOneAndUpdate(
@@ -82,13 +86,15 @@ export async function POST(req: NextRequest) {
         ]
         const twiml = generateVoiceListenTwiML(
           gatherActionUrl(tenantId, callSid, attempt),
-          prompts[Math.min(attempt - 1, prompts.length - 1)]
+          prompts[Math.min(attempt - 1, prompts.length - 1)],
+          pollyVoice
         )
         return new NextResponse(twiml, { headers: { 'Content-Type': 'text/xml' } })
       }
       return new NextResponse(
         generateSayTwiML(
-          'I am sorry, I could not hear you on this call. Please call again. Goodbye.'
+          'I am sorry, I could not hear you on this call. Please call again. Goodbye.',
+          pollyVoice
         ),
         { headers: { 'Content-Type': 'text/xml' } }
       )
@@ -152,13 +158,14 @@ export async function POST(req: NextRequest) {
     const twiml = generateVoiceReplyTwiML(
       gatherActionUrl(tenantId, callSid, 0),
       reply,
-      endCall
+      endCall,
+      pollyVoice
     )
     return new NextResponse(twiml, { headers: { 'Content-Type': 'text/xml' } })
   } catch (err) {
     console.error('Voice gather error:', err)
     return new NextResponse(
-      generateSayTwiML('Sorry, something went wrong. Please try again later. Goodbye.'),
+      generateSayTwiML('Sorry, something went wrong. Please try again later. Goodbye.', resolvePollyVoice()),
       { headers: { 'Content-Type': 'text/xml' } }
     )
   }

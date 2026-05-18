@@ -11,6 +11,8 @@ export interface ITenant extends Document {
   twilioSid?: string
   twilioToken?: string
   twilioPhone?: string
+  twilioVoice?: string
+  connectApiKey?: string
   // AI
   openaiKey?: string
   deepgramKey?: string
@@ -34,6 +36,8 @@ const TenantSchema = new Schema<ITenant>(
     twilioSid:     { type: String },
     twilioToken:   { type: String },
     twilioPhone:   { type: String },
+    twilioVoice:   { type: String, default: 'Polly.Joanna' },
+    connectApiKey: { type: String },
     openaiKey:     { type: String },
     deepgramKey:   { type: String },
     elevenlabsKey: { type: String },

@@ -1,5 +1,6 @@
 // src/lib/twilio.ts
 import twilio from 'twilio'
+import { DEFAULT_POLLY_VOICE, resolvePollyVoice } from '@/lib/polly-voices'
 
 export function getTwilioClient(accountSid: string, authToken: string) {
   return twilio(accountSid, authToken)
@@ -53,7 +54,10 @@ function escapeXml(value: string): string {
 
 const escapeXmlAttr = escapeXml
 
-// TwiML response to start audio stream (Twilio Media Streams → your WebSocket server)
+function sayVoice(voice?: string): string {
+  return escapeXmlAttr(resolvePollyVoice(voice))
+}
+
 export function generateStreamTwiML(websocketUrl: string): string {
   const safe = escapeXmlAttr(websocketUrl)
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -64,12 +68,15 @@ export function generateStreamTwiML(websocketUrl: string): string {
 </Response>`
 }
 
-/** Fallback when WebSocket server is not reachable */
-export function generateSayTwiML(message: string): string {
+export function generateSayTwiML(
+  message: string,
+  voice: string = DEFAULT_POLLY_VOICE
+): string {
   const safe = escapeXml(message)
+  const v = sayVoice(voice)
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Say voice="Polly.Joanna">${safe}</Say>
+  <Say voice="${v}">${safe}</Say>
   <Pause length="1"/>
   <Hangup/>
 </Response>`
@@ -83,15 +90,19 @@ function appendQuery(url: string, key: string, value: string): string {
   return `${url}${sep}${key}=${encodeURIComponent(value)}`
 }
 
-/** Reliable voice: Twilio speech recognition + Say (works on trial after keypress) */
-export function generateVoiceStartTwiML(gatherActionUrl: string, greeting: string): string {
+export function generateVoiceStartTwiML(
+  gatherActionUrl: string,
+  greeting: string,
+  voice: string = DEFAULT_POLLY_VOICE
+): string {
   const safe = escapeXml(greeting)
   const action = escapeXmlAttr(gatherActionUrl)
+  const v = sayVoice(voice)
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Say voice="Polly.Joanna">${safe}</Say>
+  <Say voice="${v}">${safe}</Say>
   <Pause length="2"/>
-  <Say voice="Polly.Joanna">Please tell me how I can help you.</Say>
+  <Say voice="${v}">Please tell me how I can help you.</Say>
   <Pause length="1"/>
   <Gather ${GATHER_OPTS} action="${action}">
   </Gather>
@@ -101,13 +112,15 @@ export function generateVoiceStartTwiML(gatherActionUrl: string, greeting: strin
 
 export function generateVoiceListenTwiML(
   gatherActionUrl: string,
-  prompt: string
+  prompt: string,
+  voice: string = DEFAULT_POLLY_VOICE
 ): string {
   const safe = escapeXml(prompt)
   const action = escapeXmlAttr(gatherActionUrl)
+  const v = sayVoice(voice)
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Say voice="Polly.Joanna">${safe}</Say>
+  <Say voice="${v}">${safe}</Say>
   <Pause length="2"/>
   <Gather ${GATHER_OPTS} action="${action}">
   </Gather>
@@ -118,21 +131,23 @@ export function generateVoiceListenTwiML(
 export function generateVoiceReplyTwiML(
   gatherActionUrl: string,
   aiMessage: string,
-  endCall: boolean
+  endCall: boolean,
+  voice: string = DEFAULT_POLLY_VOICE
 ): string {
   const safe = escapeXml(aiMessage)
   const action = escapeXmlAttr(gatherActionUrl)
+  const v = sayVoice(voice)
   if (endCall) {
     return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Say voice="Polly.Joanna">${safe}</Say>
+  <Say voice="${v}">${safe}</Say>
   <Pause length="1"/>
   <Hangup/>
 </Response>`
   }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Say voice="Polly.Joanna">${safe}</Say>
+  <Say voice="${v}">${safe}</Say>
   <Pause length="1"/>
   <Gather ${GATHER_OPTS} action="${action}">
   </Gather>

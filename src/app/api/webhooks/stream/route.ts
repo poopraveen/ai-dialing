@@ -9,6 +9,7 @@ import {
   generateVoiceStartTwiML,
 } from '@/lib/twilio'
 import { buildCallGreeting } from '@/lib/call-ai-prompt'
+import { resolvePollyVoice } from '@/lib/polly-voices'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,7 +45,8 @@ export async function POST(req: NextRequest) {
     const appBase = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '')
     if (!appBase?.startsWith('https://')) {
       const twiml = generateSayTwiML(
-        'Application URL is not configured. Set NEXT_PUBLIC_APP_URL to your HTTPS ngrok address.'
+        'Application URL is not configured. Set NEXT_PUBLIC_APP_URL to your HTTPS ngrok address.',
+        resolvePollyVoice()
       )
       return new NextResponse(twiml, { headers: { 'Content-Type': 'text/xml' } })
     }
@@ -56,7 +58,7 @@ export async function POST(req: NextRequest) {
       const wsUrl = buildMediaStreamUrl(tenantId, contactId, campaignId)
       if (!wsUrl) {
         return new NextResponse(
-          generateSayTwiML('Voice server is not available.'),
+          generateSayTwiML('Voice server is not available.', resolvePollyVoice()),
           { headers: { 'Content-Type': 'text/xml' } }
         )
       }
@@ -80,6 +82,7 @@ export async function POST(req: NextRequest) {
     const existing = twilioCallSid
       ? await Call.findOne({ callSid: twilioCallSid })
       : null
+    const pollyVoice = resolvePollyVoice(tenant?.twilioVoice)
     const greeting = buildCallGreeting(name, existing?.aiContext)
     if (twilioCallSid) {
       const line = `AI: ${greeting}`
@@ -94,12 +97,12 @@ export async function POST(req: NextRequest) {
     }
 
 
-    const twiml = generateVoiceStartTwiML(gatherUrl, greeting)
+    const twiml = generateVoiceStartTwiML(gatherUrl, greeting, pollyVoice)
     return new NextResponse(twiml, { headers: { 'Content-Type': 'text/xml' } })
   } catch (err) {
     console.error('Stream webhook error:', err)
     return new NextResponse(
-      generateSayTwiML('Sorry, a technical error occurred. Please try again later.'),
+      generateSayTwiML('Sorry, a technical error occurred. Please try again later.', resolvePollyVoice()),
       { headers: { 'Content-Type': 'text/xml' } }
     )
   }

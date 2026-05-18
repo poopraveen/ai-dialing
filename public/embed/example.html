@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DialAI Connect — Example embed</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 420px; margin: 3rem auto; padding: 1rem; }
+    input, button { width: 100%; padding: 12px; margin: 8px 0; font-size: 16px; box-sizing: border-box; }
+    button { background: #6366f1; color: white; border: none; border-radius: 8px; cursor: pointer; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    label { font-size: 14px; color: #444; }
+  </style>
+</head>
+<body>
+  <h1>Talk to our AI</h1>
+  <p>Enter your number and we will call you.</p>
+  <label for="phone">Phone (E.164, e.g. +918056497843)</label>
+  <input id="dialai-phone" type="tel" placeholder="+91..." />
+  <button id="dialai-connect" type="button">Connect</button>
+  <p><small>Trial Twilio accounts: press any key when you answer.</small></p>
+
+  <!-- Replace YOUR_APP and YOUR_API_KEY -->
+  <script
+    src="/embed/connect.js"
+    data-api-url="http://localhost:3001"
+    data-api-key="YOUR_API_KEY"
+    data-tenant="hiloo"
+    data-note="Visitor clicked Connect on example page"
+  ></script>
+</body>
+</html>
